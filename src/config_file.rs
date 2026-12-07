@@ -1,6 +1,6 @@
 use crate::advisory::Severity;
-use chrono::{DateTime, Utc};
 use clap::ValueEnum;
+use jiff::Timestamp;
 use log::{debug, trace};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -51,7 +51,7 @@ pub struct Target {
     pub repository_path: Option<String>,
     pub packages: Option<Vec<String>>,
     pub ignore: Option<Vec<String>>,
-    pub ignore_before_published_at: Option<DateTime<Utc>>,
+    pub ignore_before_published_at: Option<Timestamp>,
 }
 
 impl Target {

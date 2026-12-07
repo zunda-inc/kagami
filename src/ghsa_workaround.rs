@@ -3,7 +3,7 @@
 // We have to change the type of source_code_location from Option<Url> to Option<String> .
 // Some of source_code_location contains non-url strings.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use octocrab::models::security_advisories::{
     CvssSeverities, Cwe, Epss, GlobalAdvisoryCredit, SecurityAdvisoryIdentifier, Vulnerability,
 };
@@ -27,11 +27,11 @@ pub struct PatchedSecurityAdvisory {
     pub source_code_location: Option<String>,
     pub identifiers: Option<Vec<SecurityAdvisoryIdentifier>>,
     pub references: Option<Vec<String>>,
-    pub published_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub github_reviewed_at: Option<DateTime<Utc>>,
-    pub nvd_published_at: Option<DateTime<Utc>>,
-    pub withdrawn_at: Option<DateTime<Utc>>,
+    pub published_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub github_reviewed_at: Option<Timestamp>,
+    pub nvd_published_at: Option<Timestamp>,
+    pub withdrawn_at: Option<Timestamp>,
     pub vulnerabilities: Option<Vec<Vulnerability>>,
     pub cvss_severities: Option<CvssSeverities>,
     pub cwes: Option<Vec<Cwe>>,

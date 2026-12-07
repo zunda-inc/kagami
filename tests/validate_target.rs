@@ -62,6 +62,9 @@ fn rejects_invalid_targets(#[case] yaml: &str, #[case] expected: &str) {
 #[case::packages_and_ignore(
     "{ version: 10.0.14, advisory_type: github_repository, repository_path: dotnet/runtime, packages: [Microsoft.NETCore.App.Runtime.linux-x64], ignore: [GHSA-4mpw-cpwj-hxxj, CVE-2026-26127] }"
 )]
+#[case::ignore_before_published_at(
+    "{ name: envoy, version: 1.39.1, advisory_type: github_repository, repository_path: envoyproxy/envoy, ignore_before_published_at: 2026-08-27T01:18:49Z }"
+)]
 fn accepts_valid_targets(#[case] yaml: &str) {
     let target: Target = yaml_serde::from_str(yaml).unwrap();
 
@@ -83,4 +86,16 @@ fn splits_repository_path(#[case] yaml: &str) {
         target.extract_repository_path().unwrap(),
         Some(["php", "php-src"])
     );
+}
+
+// 4. `ignore_before_published_at` requires a timestamp with its time zone; a date alone is rejected
+#[rstest]
+#[case::date_only(
+    "{ version: 1.39.1, advisory_type: github_repository, repository_path: envoyproxy/envoy, ignore_before_published_at: 2026-08-27 }"
+)]
+#[case::without_timezone(
+    "{ version: 1.39.1, advisory_type: github_repository, repository_path: envoyproxy/envoy, ignore_before_published_at: 2026-08-27T01:18:49 }"
+)]
+fn rejects_invalid_ignore_before_published_at(#[case] yaml: &str) {
+    assert!(yaml_serde::from_str::<Target>(yaml).is_err());
 }
