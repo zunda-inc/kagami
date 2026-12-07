@@ -2,8 +2,8 @@ use crate::advisory::{Advisory, CvssScore, Epss, Severity, TargetWithAdvisory, V
 use crate::error::KagamiError;
 use crate::terminal_helper::{TerminalStyledLine, generate_terminal_lines, print_string_vec};
 use crate::{OutputFormat, terminal_helper};
-use chrono::{DateTime, Utc};
 use console::{Color, Term, style};
+use jiff::Timestamp;
 use log::trace;
 use std::error::Error;
 
@@ -330,8 +330,8 @@ fn styled_vulnerability(vulnerability: &Vulnerability) -> String {
     parts.join(" ")
 }
 
-fn formatted_date(date: &DateTime<Utc>) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn formatted_date(date: &Timestamp) -> String {
+    date.strftime("%Y-%m-%d").to_string()
 }
 
 fn print_console_divider(terminal: &Term) -> Result<(), Box<dyn Error>> {

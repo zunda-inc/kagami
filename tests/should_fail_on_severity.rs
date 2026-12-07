@@ -1,6 +1,6 @@
 // `should_fail_on_severity` decides whether kagami exits with `1` after the output. It does when
 // any advisory is at the given severity or higher, and never when no severity is given.
-use chrono::DateTime;
+use jiff::Timestamp;
 use kagami::AdvisoryType;
 use kagami::advisory::{Advisory, CvssScore, CvssSeverities, Severity, TargetWithAdvisory};
 use kagami::fail_on_severity::should_fail_on_severity;
@@ -48,8 +48,8 @@ fn fails_on_severity_or_higher(
                 },
                 epss: None,
                 html_url: String::new(),
-                published_at: DateTime::UNIX_EPOCH,
-                updated_at: DateTime::UNIX_EPOCH,
+                published_at: Timestamp::UNIX_EPOCH,
+                updated_at: Timestamp::UNIX_EPOCH,
                 withdrawn_at: None,
                 vulnerabilities: vec![],
             }],

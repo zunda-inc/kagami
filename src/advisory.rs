@@ -1,6 +1,6 @@
 use crate::AdvisoryType;
-use chrono::{DateTime, Utc};
 use clap::ValueEnum;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,9 +23,9 @@ pub struct Advisory {
     pub cvss_severities: CvssSeverities,
     pub epss: Option<Epss>,
     pub html_url: String,
-    pub published_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub withdrawn_at: Option<DateTime<Utc>>,
+    pub published_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub withdrawn_at: Option<Timestamp>,
     pub vulnerabilities: Vec<Vulnerability>,
 }
 
