@@ -10,7 +10,7 @@ use log::{debug, info, trace, warn};
 use octocrab::Octocrab;
 use octocrab::models::security_advisories as gh;
 use regex::Regex;
-use semver::{Prerelease, Version, VersionReq};
+use semver::{Op, Prerelease, Version, VersionReq};
 use std::error::Error;
 
 pub async fn find_vulnerabilities(
@@ -321,6 +321,19 @@ pub fn is_target_package(
     true
 }
 
+// The name that tells the packages of an advisory apart, in lowercase because names compare
+// ignoring case. The entries without a name belong together, whatever their ecosystem says.
+//   `Microsoft.NETCore.App.Runtime.linux-x64`  ->  Some(`microsoft.netcore.app.runtime.linux-x64`)
+//   no package, no name or an empty name       ->  None
+fn package_name(vulnerability: &gh::Vulnerability) -> Option<String> {
+    vulnerability
+        .package
+        .as_ref()
+        .and_then(|p| p.name.as_ref())
+        .filter(|name| !name.is_empty())
+        .map(|name| name.to_lowercase())
+}
+
 pub fn is_target_version_for_vulnerabilities(
     advisory_id: impl Into<String>,
     target_version: impl Into<String>,
@@ -340,7 +353,19 @@ pub fn is_target_version_for_vulnerabilities(
             None => return false,
         };
 
-        match version_is_in_target_range(&target_version, vulnerable_version_range) {
+        // The entries of one package are read together: php-src writes the fix of each release
+        // branch as an entry of its own, like `< 8.4.27` and `< 8.5.12`.
+        let package_ranges = vulnerabilities
+            .iter()
+            .filter(|other| package_name(other) == package_name(v))
+            .filter_map(|other| other.vulnerable_version_range.as_deref())
+            .collect::<Vec<_>>();
+
+        match version_is_in_range_of_package(
+            &target_version,
+            vulnerable_version_range,
+            &package_ranges,
+        ) {
             Ok(is_in_range) => is_in_range,
             Err(e) => {
                 // Repository advisories are written by hand, so a range is not always valid semver.
@@ -464,6 +489,23 @@ pub fn version_is_in_target_range(
     version: impl Into<String>,
     target_range: impl Into<String>,
 ) -> Result<bool, Box<dyn Error>> {
+    version_is_in_range_of_package(version, target_range, &[])
+}
+
+// Like `version_is_in_target_range`, but reads the range next to the ranges that the advisory
+// gives for the same package. An upper bound without a lower bound names the fix of its release
+// branch, so it does not reach down into a branch that has an upper bound of its own. A branch
+// without one never got the fix, so it stays inside.
+//   (8.4.28, `< 8.5.12`, [`< 8.4.27`, `< 8.5.12`])            ->  false  (8.4 is fixed in 8.4.27)
+//   (8.4.26, `< 8.4.27`, [`< 8.4.27`, `< 8.5.12`])            ->  true
+//   (8.1.20, `< 8.2.35`, [`< 8.2.35`, `< 8.3.36`])            ->  true   (8.1 has no fix)
+//   (8.1.5, `< 8.2.18`, [`> 8.1.11, < 8.1.28`, `< 8.2.18`])   ->  false  (8.1 has its own range)
+//   (8.4.28, `>= 8.0.0, < 8.5.12`, [`< 8.4.27`, `>= 8.0.0, < 8.5.12`])  ->  true  (a lower bound)
+fn version_is_in_range_of_package(
+    version: impl Into<String>,
+    target_range: impl Into<String>,
+    package_ranges: &[&str],
+) -> Result<bool, Box<dyn Error>> {
     let version: String = version.into();
     let parsed_version = match Version::parse(&version) {
         Ok(v) => v,
@@ -489,6 +531,17 @@ pub fn version_is_in_target_range(
         };
 
         if req.matches(&parsed_version) || req.matches(&release_version) {
+            let is_fix_of_another_branch = is_upper_bound_only(&req)
+                && !has_upper_bound_in_branch(&req, &parsed_version)
+                && branch_has_upper_bound(&parsed_version, package_ranges);
+            if is_fix_of_another_branch {
+                trace!(
+                    "Version `{}` is below `{}`, but its release branch has an upper bound of its own.",
+                    version, range
+                );
+                continue;
+            }
+
             trace!("Version `{}` matches the range `{}`.", version, range);
             return Ok(true);
         }
@@ -499,4 +552,43 @@ pub fn version_is_in_target_range(
         version, target_range
     );
     Ok(false)
+}
+
+// Whether the requirement is made of upper bounds only.
+//   `< 8.5.12`            ->  true
+//   `>= 8.5.0, < 8.5.12`  ->  false
+//   `*`                   ->  false
+fn is_upper_bound_only(requirement: &VersionReq) -> bool {
+    let comparators = &requirement.comparators;
+    !comparators.is_empty()
+        && comparators
+            .iter()
+            .all(|c| matches!(c.op, Op::Less | Op::LessEq))
+}
+
+// Whether the requirement has an upper bound in the release branch of the version, which is its
+// major and minor number.
+//   (`< 8.4.27`, 8.4.28)           ->  true
+//   (`> 8.1.11, < 8.1.28`, 8.1.5)  ->  true
+//   (`< 8.5.12`, 8.4.28)           ->  false
+//   (`>= 8.4.0`, 8.4.28)           ->  false
+fn has_upper_bound_in_branch(requirement: &VersionReq, version: &Version) -> bool {
+    requirement.comparators.iter().any(|c| {
+        matches!(c.op, Op::Less | Op::LessEq)
+            && c.major == version.major
+            && c.minor == Some(version.minor)
+    })
+}
+
+// Whether one of the ranges has an upper bound in the release branch of the version. A range that
+// cannot be read names no branch.
+//   (8.4.28, [`< 8.4.27`, `< 8.5.12`])  ->  true
+//   (8.1.20, [`< 8.2.35`, `< 8.3.36`])  ->  false
+fn branch_has_upper_bound(version: &Version, ranges: &[&str]) -> bool {
+    ranges.iter().any(|range| {
+        normalize_version_range(*range)
+            .split("||")
+            .filter_map(|alternative| VersionReq::parse(alternative.trim()).ok())
+            .any(|requirement| has_upper_bound_in_branch(&requirement, version))
+    })
 }

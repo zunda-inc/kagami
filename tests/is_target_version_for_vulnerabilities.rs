@@ -170,3 +170,125 @@ fn counts_only_listed_packages(
         expected
     );
 }
+
+// 4. An upper bound without a lower bound names the fix of its release branch, so it does not
+// reach down into a branch that has an upper bound of its own. php-src writes the fix of each
+// branch as its own entry: 8.4.28 is below `< 8.5.12`, but its branch was fixed in 8.4.27. A
+// branch without an upper bound never got the fix and stays affected, and a range with a lower
+// bound keeps its literal meaning.
+#[rstest]
+// GHSA-6wmf-4rv5-p3rp
+#[case::php_src_fixed_in_its_branch(
+    "8.4.28",
+    vec!["< 8.2.35", "< 8.3.36", "< 8.4.27", "< 8.5.12"],
+    false
+)]
+#[case::php_src_before_the_fix_of_its_branch(
+    "8.4.26",
+    vec!["< 8.2.35", "< 8.3.36", "< 8.4.27", "< 8.5.12"],
+    true
+)]
+#[case::php_src_branch_without_fix(
+    "8.1.20",
+    vec!["< 8.2.35", "< 8.3.36", "< 8.4.27", "< 8.5.12"],
+    true
+)]
+// GHSA-3qgc-jrrr-25jv lists the newest branch first
+#[case::php_src_newest_first_fixed("8.2.20", vec!["< 8.3.8", "< 8.2.20", "< 8.1.29"], false)]
+#[case::php_src_newest_first_affected("8.2.19", vec!["< 8.3.8", "< 8.2.20", "< 8.1.29"], true)]
+// GHSA-wpj3-hf5j-x4v4: the 8.1 branch is only affected after 8.1.11
+#[case::php_src_before_the_range_of_its_branch(
+    "8.1.5",
+    vec!["> 8.1.11, < 8.1.28", "< 8.2.18", "< 8.3.5"],
+    false
+)]
+#[case::php_src_inside_the_range_of_its_branch(
+    "8.1.12",
+    vec!["> 8.1.11, < 8.1.28", "< 8.2.18", "< 8.3.5"],
+    true
+)]
+#[case::php_src_branch_before_the_ranges(
+    "8.0.30",
+    vec!["> 8.1.11, < 8.1.28", "< 8.2.18", "< 8.3.5"],
+    true
+)]
+#[case::synthetic_range_with_lower_bound_stays_literal(
+    "8.4.28",
+    vec!["< 8.4.27", ">= 8.0.0, < 8.5.12"],
+    true
+)]
+fn reads_upper_bounds_as_fixes_of_their_branches(
+    #[case] version: &str,
+    #[case] ranges: Vec<&str>,
+    #[case] expected: bool,
+) {
+    let vulnerabilities: Vec<Vulnerability> = ranges
+        .iter()
+        .map(|range| serde_json::from_value(json!({ "vulnerable_version_range": range })).unwrap())
+        .collect();
+
+    assert_eq!(
+        is_target_version_for_vulnerabilities(
+            "GHSA-0000-0000-0000",
+            version,
+            &None,
+            &vulnerabilities
+        ),
+        expected
+    );
+}
+
+// 5. Only the entries of one package are read together: the upper bound of one package says
+// nothing about the release branches of another. As with `packages`, the name alone tells the
+// packages apart, ignoring case, and the entries without a name belong together.
+#[rstest]
+#[case::synthetic_same_package(
+    json!({ "ecosystem": "other", "name": "server" }),
+    json!({ "ecosystem": "other", "name": "server" }),
+    false
+)]
+#[case::synthetic_other_package(
+    json!({ "ecosystem": "other", "name": "server" }),
+    json!({ "ecosystem": "other", "name": "client" }),
+    true
+)]
+#[case::synthetic_case_differs(
+    json!({ "ecosystem": "other", "name": "Server" }),
+    json!({ "ecosystem": "other", "name": "server" }),
+    false
+)]
+// GHSA-7jrw-539f-x6vr lists its newest branch apart from the others, both without a package name
+#[case::php_src_without_name_listed_apart(
+    json!({ "ecosystem": "other", "name": null }),
+    json!(null),
+    false
+)]
+#[case::synthetic_empty_name(json!({ "ecosystem": "other", "name": "" }), json!(null), false)]
+fn reads_upper_bounds_per_package(
+    #[case] package_of_older_branch: serde_json::Value,
+    #[case] package_of_newer_branch: serde_json::Value,
+    #[case] expected: bool,
+) {
+    let vulnerabilities: Vec<Vulnerability> = vec![
+        serde_json::from_value(json!({
+            "package": package_of_older_branch,
+            "vulnerable_version_range": "< 8.4.23",
+        }))
+        .unwrap(),
+        serde_json::from_value(json!({
+            "package": package_of_newer_branch,
+            "vulnerable_version_range": "< 8.5.8",
+        }))
+        .unwrap(),
+    ];
+
+    assert_eq!(
+        is_target_version_for_vulnerabilities(
+            "GHSA-0000-0000-0000",
+            "8.4.23",
+            &None,
+            &vulnerabilities
+        ),
+        expected
+    );
+}
