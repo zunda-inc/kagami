@@ -210,6 +210,12 @@ kagami matches the target version against the vulnerable version ranges of each 
   (`< 1.8.4 || >= 1.9.0, < 1.9.1`). Only the versions of a listed branch from its fix on are taken
   out: the branches before the lowest bound, and the minor versions that the list skips before a
   listed branch of the same major version, stay affected, as they never got the fix.
+- An advisory can also write the fix of each release branch as an entry of its own, as php-src
+  does with `< 8.4.27` and `< 8.5.12`. An upper bound without a lower bound then does not reach
+  down into a release branch that has an upper bound of its own among the entries of the same
+  package, so 8.4.28 is not affected. A branch without one, such as 8.1 here, never got the fix and
+  stays affected, and a range with a lower bound, such as `>= 8.0.0, < 8.5.12`, keeps its literal
+  meaning.
 - A version without an operator, such as `10.0.0`, means that version only (semver alone would
   read it as `^10.0.0`). Next to a bound whose release branch misses its other end, it is that
   end: `>= 5.0.0, 6.0.0` is read as `>= 5.0.0, <= 6.0.0`.
