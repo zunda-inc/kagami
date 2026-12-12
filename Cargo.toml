@@ -26,11 +26,11 @@ clap = { version = "4.6.10", features = ["derive"] }
 simplelog = "0.12.2"
 log = "0.4.35"
 semver = "1.0.28"
-octocrab = "0.55.0"
-jiff = { version = "1.1.0", features = ["serde"] }
+octocrab = "0.55.4"
+jiff = { version = "1.1.1", features = ["serde"] }
 itertools = "0.15.0"
-serde_json = "1.0.154"
-console = "0.16.6"
+serde_json = "1.0.157"
+console = "0.16.8"
 strum_macros = "0.28.0"
 regex = "1.13.2"
 url = "2.5.9"
