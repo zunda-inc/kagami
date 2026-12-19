@@ -483,25 +483,24 @@ pub fn version_is_in_target_range(
         // Check against the release branch
         if let Some(release_branch) = release_branch {
             for comp in &req.comparators {
-                match release_branch {
-                    ReleaseBranch::Major => {
-                        if comp.major != version.major {
-                            continue 'ranges;
-                        }
-                    }
+                let is_in_release_branch = match release_branch {
+                    ReleaseBranch::Major => comp.major == version.major,
                     ReleaseBranch::Minor => {
-                        if comp.major != version.major || comp.minor != Some(version.minor) {
-                            continue 'ranges;
-                        }
+                        comp.major == version.major && comp.minor == Some(version.minor)
                     }
                     ReleaseBranch::Patch => {
-                        if comp.major != version.major
-                            || comp.minor != Some(version.minor)
-                            || comp.patch != Some(version.patch)
-                        {
-                            continue 'ranges;
-                        }
+                        comp.major == version.major
+                            && comp.minor == Some(version.minor)
+                            && comp.patch == Some(version.patch)
                     }
+                };
+
+                if !is_in_release_branch {
+                    trace!(
+                        "`{}` is outside the release branch of version `{}`, skipped.",
+                        range, version
+                    );
+                    continue 'ranges;
                 }
             }
         }
