@@ -1,22 +1,8 @@
 targets:
-  - version: 8.5.9
+  - version: 8.4.27
     advisory_type: github_repository
     repository_path: php/php-src
-
-  - name: github.com/moby/moby
-    version: 26.1.4
-    ecosystem: go
-    advisory_type: github
-
-  - name: k8s.io/kubernetes
-    version: 1.29.0
-    ecosystem: go
-    advisory_type: github
-
-  - name: k8s.io/ingress-nginx
-    version: 1.11.4
-    ecosystem: go
-    advisory_type: github
+    release_branch: minor
 
   - name: github.com/argoproj/argo-cd/v2
     version: 2.14.5
