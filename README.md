@@ -4,46 +4,40 @@
 [![CI](https://github.com/zunda-inc/kagami/actions/workflows/ci.yml/badge.svg)](https://github.com/zunda-inc/kagami/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
 
-kagami checks whether there are any publicly disclosed vulnerabilities in a list of defined software.
+**kagami** checks a YAML list of software and versions for publicly disclosed security vulnerabilities.
 
-Package audits such as `npm audit` or Dependabot only see what is written in a lockfile. kagami is
-for the software they cannot see: a PHP runtime installed on a server, Docker Engine on a host, or
-a controller pinned by its image tag in a Kubernetes manifest. Write down what you run in a YAML
-file, and kagami looks each version up in the [GitHub Advisory Database](https://github.com/advisories)
-or in the security advisories that a project publishes in its own GitHub repository.
+Dependency scanners like `npm audit` or Dependabot only inspect packages declared in a lockfile. **kagami** covers the software those tools cannot see—such as a PHP runtime installed on a server, Docker Engine running on a host, or a Kubernetes controller pinned by image tag in a manifest. List the software and versions you run in `kagami.yaml`, and kagami checks each target against either the [GitHub Advisory Database](https://github.com/advisories) or the security advisories published directly in a project's GitHub repository.
 
 ## Installation
 
-Install kagami from [crates.io](https://crates.io/crates/kagami-cli) with
-[Cargo](https://www.rust-lang.org/tools/install) (Rust 1.91 or later):
+Install `kagami` from [crates.io](https://crates.io/crates/kagami-cli) using [Cargo](https://www.rust-lang.org/tools/install) (requires Rust 1.91 or later):
 
 ```sh
 cargo install --locked kagami-cli
 ```
 
 > [!TIP]
-> The crate is named `kagami-cli` because the name `kagami` is taken on crates.io by an unrelated
-> project. The installed command is `kagami`.
+> The crate on crates.io is named `kagami-cli` because `kagami` is taken by an unrelated project. The installed command is `kagami`.
 
-## Usage
+## Quick Start
 
-Write the software you run into `kagami.yaml`:
+1. Create a `kagami.yaml` file in your directory and list the software you run:
 
 ```yaml
 targets:
-  # Looked up in the GitHub Advisory Database by package name.
+  # Check a package in the GitHub Advisory Database
   - name: k8s.io/ingress-nginx
     version: 1.11.4
     ecosystem: go
     advisory_type: github
 
-  # Looked up in the advisories published in the php/php-src repository.
+  # Check security advisories published in a GitHub repository
   - version: 8.5.9
     advisory_type: github_repository
     repository_path: php/php-src
 ```
 
-Then run kagami in the same directory:
+2. Run `kagami` in the same directory (see [GitHub Authentication](#github-authentication) to avoid API rate limits):
 
 ```console
 $ kagami
@@ -65,63 +59,96 @@ Affected   go/k8s.io/ingress-nginx < 1.11.5 (patched: 1.11.5)
 ...
 ```
 
-The [`kagami.yaml`](kagami.yaml) of this repository is a larger example.
+See this repository's [`kagami.yaml`](kagami.yaml) for a larger working example.
+
+## Command-Line Options
 
 ```text
 kagami [OPTIONS] [CONFIG_FILE_PATH]
 ```
 
-- `CONFIG_FILE_PATH`: the config file to read (default: `kagami.yaml`, then `kagami.yml`)
-- `-o`, `--output-format`: `text` (default), `json`, `yaml` or `simple-markdown-text`
-- `-l`, `--log-level`: `error`, `warn` (default), `info`, `debug` or `trace`
-- `-f`, `--fail-on-severity`: `unknown`, `low`, `medium`, `high` or `critical`, the lowest severity
-  that makes kagami exit with `1` (not set by default, see [Output](#output))
+| Argument / Option | Default | Description |
+|---|---|---|
+| `CONFIG_FILE_PATH` | `kagami.yaml` or `kagami.yml` | Path to the config file. When omitted, kagami looks for `kagami.yaml` first, then `kagami.yml`, in the current directory. |
+| `-o`, `--output-format <FORMAT>` | `text` | Output format: `text`, `json`, `yaml`, or `simple-markdown-text`. |
+| `-l`, `--log-level <LEVEL>` | `warn` | Log verbosity: `error`, `warn`, `info`, `debug`, or `trace`. |
+| `-f`, `--fail-on-severity <SEVERITY>` | Not set | Exit with status `1` if an advisory of this severity or higher is found: `unknown`, `low`, `medium`, `high`, or `critical` (see [Exit Codes and CI Usage](#exit-codes-and-ci-usage)). |
+| `-V`, `--version` | — | Print version information (add `--fancy` for an ASCII logo). |
+| `-h`, `--help` | — | Print help information. |
 
-The options override the settings in the config file. Logs are written to stderr, so they do not
-mix with the output.
+Command-line options override the corresponding settings in the config file. Logs are written to `stderr`, so they never mix with the report output on `stdout`.
 
 ## Configuration
 
-### Targets
+### Global Settings
 
-| Field                        | Required                | Description                                                                                                                       |
-|------------------------------|-------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `advisory_type`              | Yes                     | Where to look for advisories: `github` or `github_repository` (see below).                                                        |
-| `version`                    | Yes                     | The version you run, as a full semantic version like `1.29.0`. `1.29` and `v1.29.0` are rejected.                                 |
-| `name`                       | For `github`            | The package name in the GitHub Advisory Database, like `k8s.io/kubernetes`. With `github_repository` it is only the display name. |
-| `ecosystem`                  | No                      | Limits the `github` search to one ecosystem, like `go`, `npm` or `pip`.                                                           |
-| `repository_path`            | For `github_repository` | The repository that publishes the advisories, as `owner/repo`.                                                                    |
-| `packages`                   | No                      | Only the advisory entries of these packages count, like `Microsoft.NETCore.App.Runtime.linux-x64` (see below).                    |
-| `ignore`                     | No                      | GHSA or CVE IDs of the advisories to leave out for this target, like `GHSA-4789-qfc9-5f9q`.                                       |
-| `ignore_before_published_at` | No                      | Leaves out the advisories published before this time, like `2026-08-27T01:18:49Z` (see below).                                    |
-| `release_branch`             | No                      | Only the ranges inside the release branch of `version` count: `major`, `minor` or `patch` (see below).                            |
+Top-level fields in `kagami.yaml` configure default behavior across the run:
 
-### `github` or `github_repository`
+| Field | Default | Allowed Values |
+|---|---|---|
+| `targets` | `[]` | List of software targets to check (see [Target Fields](#target-fields)). |
+| `output_format` | `text` | `text`, `json`, `yaml`, `simple_markdown_text` (note: uses underscores in YAML, hyphens on the CLI). |
+| `log_level` | `warn` | `error`, `warn`, `info`, `debug`, `trace` |
+| `fail_on_severity` | Not set | `unknown`, `low`, `medium`, `high`, `critical` |
 
-- `github` searches the [GitHub Advisory Database](https://github.com/advisories) by package name.
-  GitHub reviews these advisories and normalizes their version ranges, so prefer this type
-  whenever the software is listed there. It does not have to be a library you depend on:
-  Kubernetes (`k8s.io/kubernetes`), ingress-nginx (`k8s.io/ingress-nginx`), Docker Engine (`github.com/moby/moby`) and
-  Argo CD (`github.com/argoproj/argo-cd/v2`) are listed as Go modules.
-- `github_repository` lists the advisories that a project publishes in the "Security" tab of its
-  own GitHub repository. Use it for software that is not in the database, such as the PHP
-  interpreter (`php/php-src`) or Envoy Gateway (`envoyproxy/gateway`). New advisories also show up
-  here before GitHub has reviewed them into the database.
+### Target Fields
+
+Each entry under `targets` describes one piece of software to check:
+
+| Field | Required | Description |
+|---|---|---|
+| `advisory_type` | Yes | Advisory source: `github` or `github_repository` (see [Advisory Sources](#advisory-sources-github-vs-github_repository)). |
+| `version` | Yes | Installed version as a full semantic version (e.g., `1.29.0` or `1.33.0-rc.1`). Partial versions (`1.29`) and `v`-prefixed versions (`v1.29.0`) are rejected. |
+| `name` | For `github` | Package name in the GitHub Advisory Database (e.g., `k8s.io/kubernetes`). Optional for `github_repository`, where it only sets the display name in the output. |
+| `ecosystem` | No | Restricts a `github` lookup to a specific ecosystem (e.g., `go`, `npm`, `pip`). |
+| `repository_path` | For `github_repository` | GitHub repository publishing the advisories, written as `owner/repo` (e.g., `php/php-src`). |
+| `ignore` | No | List of GHSA or CVE IDs to ignore for this target (see [`ignore`](#ignore)). |
+| `packages` | No | Only evaluate advisory entries matching these package names (see [`packages`](#packages)). |
+| `release_branch` | No | Only evaluate version ranges within the target's release branch: `major`, `minor`, or `patch` (see [`release_branch`](#release_branch)). |
+| `ignore_before_published_at` | No | Skip patched advisories published before this RFC 3339 timestamp (see [`ignore_before_published_at`](#ignore_before_published_at)). |
+
+### Advisory Sources: `github` vs `github_repository`
+
+- **`github` (GitHub Advisory Database)** — Queries the global [GitHub Advisory Database](https://github.com/advisories) by package `name` (and optional `ecosystem`). Because GitHub reviews these advisories and standardizes their version ranges, **prefer `github` whenever your software is listed there**. Many standalone tools and infrastructure components—not just libraries—are indexed in the database as Go modules, including:
+  - Kubernetes (`k8s.io/kubernetes`)
+  - ingress-nginx (`k8s.io/ingress-nginx`)
+  - Docker Engine (`github.com/moby/moby`)
+  - Argo CD (`github.com/argoproj/argo-cd/v2`)
+- **`github_repository` (Repository Security Advisories)** — Reads the advisories published directly under the **Security > Advisories** tab of a project's GitHub repository (`repository_path: owner/repo`). Use this when:
+  - The software is not listed as a package in the global database, such as PHP (`php/php-src`) or Envoy Gateway (`envoyproxy/gateway`).
+  - You want to detect newly published advisories before GitHub reviews and imports them into the global database.
 
 > [!NOTE]
-> When the tags of a project are not versions of its Go module, the database writes the ranges of
-> the module with pseudo-versions such as `0.0.0-20260303131938-204dbb2e3ff7`. Dex
-> (`github.com/dexidp/dex`, tagged `v2.x.y` without `/v2`) is one of them. No release is inside
-> such a range, so check that kind of software with `github_repository`.
+> Some Go projects use Git release tags that do not follow Go module versioning rules—for example, Dex (`github.com/dexidp/dex`) tags `v2.x.y` releases without a `/v2` module suffix. For those projects, the GitHub Advisory Database records vulnerable ranges using Go pseudo-versions (such as `0.0.0-20260303131938-204dbb2e3ff7`), which will not match normal release versions like `2.41.0`. Use `github_repository` (`dexidp/dex`) for those projects instead.
 
-### Narrowing down the results
+### Filtering Results and Avoiding False Positives
 
-Some projects list many packages in one advisory, each with its own platform or version scheme:
-an advisory of .NET can name `Microsoft.NETCore.App.Runtime.win-x64` and
-`aspnetcorev2_inprocess.dll` next to the runtime you use. With `packages`, only the entries of the
-listed packages decide whether an advisory affects the target. Names are compared ignoring case,
-and an entry named `Microsoft.AspNetCore.App.Runtime.*` covers every name after the dot. An entry
-without a package name always counts.
+Repository advisories vary widely in how maintainers list packages and version ranges. The options below help suppress triaged advisories and eliminate false positives.
+
+#### `ignore`
+
+Excludes specific advisories that you have already reviewed and confirmed do not affect your environment. Ignored advisories are omitted from the output and do not trigger `fail_on_severity`. You can specify either GHSA IDs or CVE IDs:
+
+```yaml
+targets:
+  - name: k8s.io/ingress-nginx
+    version: 1.11.4
+    ecosystem: go
+    advisory_type: github
+    ignore:
+      - GHSA-4789-qfc9-5f9q
+      - CVE-2025-49844
+```
+
+#### `packages`
+
+**When to use:** Some repositories bundle multiple sub-packages, platforms, or components into a single advisory—sometimes with completely different version schemes. For example, a `dotnet/runtime` advisory may list Windows-only packages (`Microsoft.NETCore.App.Runtime.win-x64`) or IIS components (`aspnetcorev2_inprocess.dll`, versioned as `15.0.x` / `16.0.x`) alongside the Linux runtime (`10.0.x`).
+
+**How it works:** When `packages` is set, kagami only checks vulnerability entries whose package name matches one of your listed names:
+
+- Matching is case-insensitive.
+- Write exact package names in `kagami.yaml` (wildcards are not expanded in config). If an advisory entry itself uses a `.*` wildcard (such as `Microsoft.AspNetCore.App.Runtime.*`), kagami matches it against any listed package under that prefix (such as `Microsoft.AspNetCore.App.Runtime.linux-x64`).
+- Advisory entries that omit a package name altogether are always checked.
 
 ```yaml
 targets:
@@ -129,41 +156,21 @@ targets:
     version: 10.0.14
     advisory_type: github_repository
     repository_path: dotnet/runtime
-    packages: [Microsoft.NETCore.App.Runtime.linux-x64]
+    packages:
+      - Microsoft.NETCore.App.Runtime.linux-x64
 ```
 
-`ignore` lists the advisories that you have checked by hand. They are left out of the output and
-of `fail_on_severity` for that target. Write the IDs as the advisory does, like
-`GHSA-4789-qfc9-5f9q` or `CVE-2025-49844`.
+#### `release_branch`
 
-Some projects, such as Envoy and Redis, give one range for every release branch and write the fix
-of each branch only in the patched versions, which kagami does not use to decide. Set
-`ignore_before_published_at` to the release time of the version you run, and kagami leaves out the
-advisories published before it, as that release already has their fixes. An advisory that names
-no fixed version for the packages of the target, like `TBD`, is still reported.
+**When to use:** Some projects maintain multiple active release branches and write each branch's vulnerable range without a lower bound. For example, a PHP (`php/php-src`) advisory might list `< 8.3.36` and `< 8.4.27` as separate entries. Without branch filtering, a patched `8.3.36` release still satisfies `< 8.4.27` and is falsely flagged as vulnerable.
 
-```yaml
-targets:
-  - name: envoy
-    version: 1.39.1
-    advisory_type: github_repository
-    repository_path: envoyproxy/envoy
-    ignore_before_published_at: 2026-08-27T01:18:49Z
-```
+**How it works:** Setting `release_branch` tells kagami to ignore version ranges that belong to other release branches. Choose how your target project defines its branches:
 
-> [!IMPORTANT]
-> `ignore_before_published_at` takes a time with its time zone. A date alone is rejected. Update
-> it when you upgrade, and never set it later than the release you run, or advisories that affect
-> you are left out as well.
+- `minor`: Matches `MAJOR.MINOR` (for `8.3.36`, only ranges within `8.3.x` are evaluated).
+- `major`: Matches `MAJOR` (for `8.3.36`, only ranges within `8.x` are evaluated).
+- `patch`: Matches `MAJOR.MINOR.PATCH` (only ranges pinned to `8.3.36` are evaluated).
 
-Some projects, such as PHP, write the fix of each release branch as an entry of its own without a
-lower bound, like `< 8.3.36` and `< 8.4.27`, so a patched 8.3.36 is still inside `< 8.4.27`. With
-`release_branch`, a range decides whether an advisory affects the target only when every version
-written in it is in the release branch of `version`. Set it to the part of the version that names
-a branch: the branch of `8.3.36` is `8.3` with `minor`, `8` with `major`, and `8.3.36` itself with
-`patch`. A range of several branches, such as `< 1.8.4, < 1.9.1`, is checked one part at a time,
-as described in [How version ranges are read](#how-version-ranges-are-read). A range without
-versions, like `All`, always counts.
+Multi-branch ranges in a single entry (such as `< 1.8.4, < 1.9.1`) are split into per-branch ranges first and then checked individually (see [How Version Ranges Are Parsed](#how-version-ranges-are-parsed)). Versionless ranges such as `All` always apply regardless of `release_branch`.
 
 ```yaml
 targets:
@@ -175,87 +182,89 @@ targets:
 ```
 
 > [!IMPORTANT]
-> A part that reaches into another branch is left out too. With `minor`, `>= 3.0.0, <= 3.6.22`
-> does not count for 3.6.22, and neither does the part of `< 3.20.6, < 3.27.3` for 3.27, which
-> also covers the skipped 3.21 to 3.26. An advisory that lists no range of your branch is not
-> reported at all, so do not set `release_branch` for a branch that no longer gets fixes, like
-> PHP 8.1.
+> - **Do not use `release_branch` on end-of-life (EOL) branches** (for example, PHP 8.1). New advisories no longer include entries for unmaintained branches, so filtering to an EOL branch will hide real vulnerabilities.
+> - **Ranges that cross branch boundaries are skipped.** Under `release_branch: minor`, a broad range like `>= 3.0.0, <= 3.6.22` spans `3.0` through `3.6` and will not match `3.6.22`. Likewise, when an advisory lists only LTS branches (e.g., `< 3.20.6, < 3.27.3`), kagami expands the second range to `>= 3.21.0, < 3.27.3` to cover the unpatched `3.21`–`3.26` branches; because that expanded range starts at `3.21`, it spans multiple minor versions and is also skipped under `minor`.
 
-### Other settings
+#### `ignore_before_published_at`
 
-| Field              | Default | Values                                         |
-|--------------------|---------|------------------------------------------------|
-| `output_format`    | `text`  | `text`, `json`, `yaml`, `simple_markdown_text` |
-| `log_level`        | `warn`  | `error`, `warn`, `info`, `debug`, `trace`      |
-| `fail_on_severity` | Not set | `unknown`, `low`, `medium`, `high`, `critical` |
+**When to use:** Projects like Envoy and Redis often write a single broad vulnerable range (such as `<= 1.39.0` or `All`) across all branches and record per-branch fixes only in the advisory's "Patched versions" field. Because kagami matches against the vulnerable version range rather than the patched-versions field, a patched release on an older branch can still fall inside that broad range.
 
-## Output
+**How it works:** Set `ignore_before_published_at` to the release timestamp of the exact version you run. kagami skips advisories published before that timestamp—since a release cut after the advisory was published already contains its fix. Advisories that have no patched version yet (such as empty or `TBD`) are still reported even if published earlier.
 
-| Format                 | Description                                                                                |
-|------------------------|--------------------------------------------------------------------------------------------|
-| `text`                 | A colored report for the terminal.                                                         |
-| `json`, `yaml`         | The full results as structured data, for scripts and other tools.                          |
-| `simple-markdown-text` | One line per advisory with its severity and link, for posting to Slack or GitHub or Teams. |
-
-By default, kagami exits with `0` once the check has finished, whether or not it found advisories,
-and with `1` when the config file is invalid or a request to GitHub fails.
-
-To fail a CI job when advisories are found, set `-f` or `fail_on_severity` in the config file.
-kagami writes the output as usual, then exits with `1` if it found an advisory of that severity or
-higher:
-
-```sh
-kagami -f high
+```yaml
+targets:
+  - name: envoy
+    version: 1.39.1
+    advisory_type: github_repository
+    repository_path: envoyproxy/envoy
+    ignore_before_published_at: 2026-08-27T01:18:49Z
 ```
 
-`unknown` counts as the lowest severity, so `-f unknown` fails on any advisory.
-
-## GitHub API token
-
-kagami reads the advisories through the GitHub REST API. It takes a token from the first of these
-that is available:
-
-1. The `GH_TOKEN` or `GITHUB_TOKEN` environment variable
-2. `gh auth token`, if you are logged in with the [GitHub CLI](https://cli.github.com/)
-
-Without a token kagami calls the API anonymously, which GitHub limits to 60 requests per hour.
-
 > [!IMPORTANT]
-> kagami only reads public data, so the token needs no extra scopes or permissions.
+> - Must be a full timestamp including time and time zone (RFC 3339, e.g., `2026-08-27T01:18:49Z`). A date alone (`2026-08-27`) is rejected.
+> - Update this timestamp whenever you upgrade `version`, and **never** set it later than your version's actual release time, or advisories published after your release will be hidden too.
 
-## How version ranges are read
+## Output and CI Usage
 
-kagami matches the target version against the vulnerable version ranges of each advisory.
+### Output Formats
 
-- Ranges in the GitHub Advisory Database are normalized by GitHub.
-- Ranges in repository advisories are written by hand, in shapes like `>= v1.19.0`, `All`,
-  `1.2.0 through 1.8.7` or `1.20.1 and earlier`. kagami rewrites the shapes whose meaning is clear
-  into semver ranges. A range that it still cannot read is logged as a warning and treated as not
-  affecting the target, so check those advisories yourself.
-- A list of upper bounds such as `< 1.8.4, < 1.9.1` is read as one fix per release branch
-  (`< 1.8.4 || >= 1.9.0, < 1.9.1`). Only the versions of a listed branch from its fix on are taken
-  out: the branches before the lowest bound, and the minor versions that the list skips before a
-  listed branch of the same major version, stay affected, as they never got the fix.
-- A version without an operator, such as `10.0.0`, means that version only (semver alone would
-  read it as `^10.0.0`). Next to a bound whose release branch misses its other end, it is that
-  end: `>= 5.0.0, 6.0.0` is read as `>= 5.0.0, <= 6.0.0`.
-- A list of versions such as `1.37.0, 1.36.4` means exactly these versions. Some advisories use the
-  same list for these and the earlier versions of their branches, which only the description tells
-  apart, so read the description when your branch is in the list.
-- A hyphen between two versions is a range. Without spaces (`1.9.0-1.9.6`), it is one only when a
-  version with a dot follows it; otherwise it belongs to the version, as in `10.0.0-rc.1` or
-  `7.1.1-4`.
-- A pre-release target such as `1.32.0-rc.2` is also checked as the release it leads to (`1.32.0`).
-  With `github`, GitHub picks the advisories for the exact version first, so a pre-release can get
-  fewer advisories than its release.
+| CLI (`-o`) / YAML (`output_format`) | Description |
+|---|---|
+| `text` | Colored human-readable report for the terminal (default). |
+| `json` | Full scan results as JSON, suitable for scripts and automation. |
+| `yaml` | Full scan results as YAML. |
+| `simple-markdown-text` / `simple_markdown_text` | Compact Markdown summary with one line per advisory (severity emoji + link), ideal for posting to Slack, GitHub Issues, or Microsoft Teams. |
 
-Hand-written ranges do not always describe every release branch precisely, so read the ranges in
-the output before acting on them.
+### Exit Codes and CI Usage
+
+By default, `kagami` exits with:
+
+- `0` when the check completes—**even if vulnerabilities were found**.
+- `1` only when an execution error occurs (such as an invalid config file or a failed GitHub API request).
+
+To fail a CI pipeline when vulnerabilities are detected, pass `-f` / `--fail-on-severity` (or set `fail_on_severity` in `kagami.yaml`). `kagami` will print the full report as usual and then exit with `1` if any reported advisory meets or exceeds that severity:
+
+```sh
+# Fail CI on High or Critical vulnerabilities
+kagami -f high
+
+# Fail CI on any vulnerability (Unknown is the lowest severity)
+kagami -f unknown
+```
+
+Severity levels from lowest to highest: `unknown` < `low` < `medium` < `high` < `critical`.
+
+## GitHub Authentication
+
+`kagami` queries advisories via the GitHub REST API and looks for an API token in the following order:
+
+1. `GH_TOKEN` environment variable
+2. `GITHUB_TOKEN` environment variable
+3. `gh auth token` (if authenticated with the [GitHub CLI](https://cli.github.com/))
+
+If no token is found, `kagami` falls back to unauthenticated requests, which GitHub rate-limits to **60 requests per hour**.
+
+> [!NOTE]
+> `kagami` only reads public advisory endpoints, so your token does not need any scopes or permissions.
+
+## How Version Ranges Are Parsed
+
+`kagami` determines whether a target is affected by matching its `version` against each advisory's vulnerable version ranges:
+
+- **GitHub Advisory Database (`github`)**: Advisories already use clean, GitHub-normalized version ranges.
+- **Repository Advisories (`github_repository`)**: Maintainers write version ranges by hand in free-form formats—such as `>= v1.19.0`, `All`, `1.2.0 through 1.8.7`, or `1.20.1 and earlier`. `kagami` normalizes recognizable patterns into standard SemVer requirements:
+  - **Unrecognized ranges**: If a range still cannot be parsed after normalization (for example, `NONE` or a commit hash note), `kagami` logs a warning to `stderr` and treats that entry as non-matching instead of aborting the run. Check warned advisories manually.
+  - **Multiple upper bounds (`< 1.8.4, < 1.9.1`)**: Interpreted as one fix per release branch (`< 1.8.4 || >= 1.9.0, < 1.9.1`) rather than a literal `AND`. Branches older than the lowest bound (e.g., `1.7.x`) and unmentioned intermediate minor versions within the same major version (which never received a fix) remain treated as affected.
+  - **Bare versions (`10.0.0`)**: Treated as an exact version match (`= 10.0.0`), unlike Cargo SemVer where `10.0.0` means `^10.0.0`. However, if a bare version sits directly next to an open-ended bound for the same range, it supplies the missing bound (for example, `>= 5.0.0, 6.0.0` becomes `>= 5.0.0, <= 6.0.0`, and `1.55.0, < 1.55.23` becomes `>= 1.55.0, < 1.55.23`).
+  - **Lists of versions (`1.37.0, 1.36.4`)**: Treated as exact matches (`= 1.37.0 || = 1.36.4`). Note that some maintainers write a list of versions to mean "these versions and all earlier releases in each branch"—if your release branch appears in such a list, check the advisory description.
+  - **Hyphen ranges (`3.2.0 - 3.3.8` or `1.9.0-1.9.6`)**: Converted to inclusive bounds (`>= ... , <= ...`). When written without spaces, a hyphen is only treated as a range if followed by a dotted numeric version (`1.9.6`), so pre-release tags (`10.0.0-rc.1`) and patch levels (`7.1.1-4`) remain intact as single versions.
+  - **Pre-release target versions (`1.32.0-rc.2`)**: Checked both as the pre-release itself and as its corresponding final release (`1.32.0`), because strict SemVer rules exclude pre-releases from general ranges like `< 1.32.10` or `*`. *(Note: With `advisory_type: github`, GitHub filters advisories server-side using the exact version string first, so a pre-release target may return fewer advisories than its final release.)*
+
+Because hand-written repository advisories do not always express every release branch accurately, always review the `Affected` ranges printed in `kagami`'s output before taking action.
 
 ## Development
 
-The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml), and
-`rustup toolchain install` installs it. CI runs these checks on every pull request:
+The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml) and can be installed with `rustup toolchain install`. CI runs the following checks on every pull request:
 
 ```sh
 cargo nextest run
@@ -263,14 +272,14 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-`cargo test` works as well if you do not have [cargo-nextest](https://nexte.st/).
+If you do not have [cargo-nextest](https://nexte.st/) installed, `cargo test` works as well.
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for how to report a vulnerability in kagami.
+See [SECURITY.md](SECURITY.md) for instructions on reporting a security vulnerability in `kagami`.
 
 ## License
 
-kagami is released under the [MIT License](LICENSE.md).
+`kagami` is released under the [MIT License](LICENSE.md).
 
 Copyright (c) 2026 ZUNDA Inc.
