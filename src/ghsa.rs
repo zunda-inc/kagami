@@ -465,10 +465,7 @@ pub fn version_is_in_target_range(
     target_range: impl Into<String>,
 ) -> Result<bool, Box<dyn Error>> {
     let version: String = version.into();
-    let parsed_version = match Version::parse(&version) {
-        Ok(v) => v,
-        Err(e) => return Err(Box::new(e)),
-    };
+    let parsed_version = Version::parse(&version)?;
 
     // `VersionReq` lets a pre-release like `1.32.0-rc.2` match only a range that names a
     // pre-release of 1.32.0, so it would never be in `< 1.32.10` or `*`. A pre-release is
@@ -483,10 +480,7 @@ pub fn version_is_in_target_range(
     let target_ranges = normalized_target_range.split("||").map(|s| s.trim());
 
     for range in target_ranges {
-        let req = match VersionReq::parse(range) {
-            Ok(v) => v,
-            Err(e) => return Err(Box::new(e)),
-        };
+        let req = VersionReq::parse(range)?;
 
         if req.matches(&parsed_version) || req.matches(&release_version) {
             trace!("Version `{}` matches the range `{}`.", version, range);

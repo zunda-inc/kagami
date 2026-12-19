@@ -87,10 +87,7 @@ impl Target {
             return Err(Box::new(TargetParseError::VersionNotParsable));
         }
         if self.repository_path.is_some() {
-            match self.extract_repository_path() {
-                Ok(_) => {}
-                Err(e) => return Err(e),
-            };
+            self.extract_repository_path()?;
         }
 
         Ok(())
