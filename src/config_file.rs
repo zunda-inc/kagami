@@ -47,6 +47,7 @@ impl Default for Config {
 pub enum ReleaseBranch {
     Major,
     Minor,
+    Patch,
 }
 
 #[derive(Clone, Deserialize, Debug)]

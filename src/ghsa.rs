@@ -4,7 +4,7 @@ use crate::advisory::{
 use crate::error::KagamiError;
 use crate::ghsa_workaround::{PatchedSecurityAdvisoriesHandler, PatchedSecurityAdvisory};
 use crate::normalize_version::normalize_version_range;
-use crate::{AdvisoryType, Target};
+use crate::{AdvisoryType, ReleaseBranch, Target};
 use itertools::Itertools;
 use log::{debug, info, trace, warn};
 use octocrab::Octocrab;
@@ -145,7 +145,7 @@ fn process_advisory_type_github(
         };
 
         if Some(advisory.published_at) < target.ignore_before_published_at
-            && has_any_patched_version(&target.packages, vulnerabilities)
+            && has_any_patched_version(target.packages.as_ref(), vulnerabilities)
         {
             trace!("`{:?}` is before the ignore date.", advisory.published_at);
             continue;
@@ -154,7 +154,8 @@ fn process_advisory_type_github(
         if !is_target_version_for_vulnerabilities(
             &advisory.ghsa_id,
             &target.version,
-            &target.packages,
+            target.packages.as_ref(),
+            target.release_branch.as_ref(),
             vulnerabilities,
         ) {
             trace!(
@@ -220,7 +221,7 @@ fn process_advisory_type_github_repository(
         };
 
         if Some(advisory.published_at) < Some(target.ignore_before_published_at)
-            && has_any_patched_version(&target.packages, vulnerabilities)
+            && has_any_patched_version(target.packages.as_ref(), vulnerabilities)
         {
             trace!("`{:?}` is before the ignore date.", advisory.published_at);
             continue;
@@ -229,7 +230,8 @@ fn process_advisory_type_github_repository(
         if !is_target_version_for_vulnerabilities(
             &advisory.ghsa_id,
             &target.version,
-            &target.packages,
+            target.packages.as_ref(),
+            target.release_branch.as_ref(),
             vulnerabilities,
         ) {
             trace!(
@@ -261,7 +263,7 @@ fn process_advisory_type_github_repository(
 }
 
 pub fn has_any_patched_version(
-    target_packages: &Option<Vec<String>>,
+    target_packages: Option<&Vec<String>>,
     vulnerabilities: &[octocrab::models::security_advisories::Vulnerability],
 ) -> bool {
     let number_regex = Regex::new("[0-9]").expect("Regex parse failure");
@@ -283,11 +285,9 @@ pub fn has_any_patched_version(
 }
 
 pub fn is_target_package(
-    target_packages: &Option<Vec<String>>,
+    target_packages: Option<&Vec<String>>,
     vulnerability: &octocrab::models::security_advisories::Vulnerability,
 ) -> bool {
-    let target_packages = target_packages.as_ref();
-
     if let Some(target_packages) = target_packages {
         let target_packages = target_packages
             .iter()
@@ -324,7 +324,8 @@ pub fn is_target_package(
 pub fn is_target_version_for_vulnerabilities(
     advisory_id: impl Into<String>,
     target_version: &Version,
-    target_packages: &Option<Vec<String>>,
+    target_packages: Option<&Vec<String>>,
+    target_release_branch: Option<&ReleaseBranch>,
     vulnerabilities: &[octocrab::models::security_advisories::Vulnerability],
 ) -> bool {
     let advisory_id: String = advisory_id.into();
@@ -339,7 +340,7 @@ pub fn is_target_version_for_vulnerabilities(
             None => return false,
         };
 
-        match version_is_in_target_range(target_version, vulnerable_version_range) {
+        match version_is_in_target_range(target_version, target_release_branch, vulnerable_version_range) {
             Ok(is_in_range) => is_in_range,
             Err(e) => {
                 // Repository advisories are written by hand, so a range is not always valid semver.
@@ -461,6 +462,7 @@ fn map_vulnerability(vulnerability: &gh::Vulnerability) -> Vulnerability {
 
 pub fn version_is_in_target_range(
     version: &Version,
+    release_branch: Option<&ReleaseBranch>,
     target_range: impl Into<String>,
 ) -> Result<bool, Box<dyn Error>> {
     // `VersionReq` lets a pre-release like `1.32.0-rc.2` match only a range that names a
@@ -477,6 +479,32 @@ pub fn version_is_in_target_range(
 
     for range in target_ranges {
         let req = VersionReq::parse(range)?;
+
+        // Check against the release branch
+        if let Some(release_branch) = release_branch {
+            for comp in &req.comparators {
+                match release_branch {
+                    ReleaseBranch::Major => {
+                        if comp.major != version.major {
+                            return Ok(false);
+                        }
+                    }
+                    ReleaseBranch::Minor => {
+                        if comp.major != version.major || comp.minor != Some(version.minor) {
+                            return Ok(false);
+                        }
+                    }
+                    ReleaseBranch::Patch => {
+                        if comp.major != version.major
+                            || comp.minor != Some(version.minor)
+                            || comp.patch != Some(version.patch)
+                        {
+                            return Ok(false);
+                        }
+                    }
+                }
+            }
+        }
 
         if req.matches(version) || req.matches(&release_version) {
             trace!("Version `{}` matches the range `{}`.", version, range);
