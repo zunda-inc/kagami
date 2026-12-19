@@ -13,14 +13,6 @@ use rstest::rstest;
     "{ version: 8.5.9, advisory_type: github_repository }",
     "Please specify `repository_path` when the `advisory_type` is `github_repository`."
 )]
-#[case::v_prefixed_version(
-    "{ name: k8s.io/kubernetes, version: v1.29.0, advisory_type: github }",
-    "`version` is not valid semver."
-)]
-#[case::partial_version(
-    "{ name: k8s.io/kubernetes, version: 1.29, advisory_type: github }",
-    "`version` is not valid semver."
-)]
 #[case::path_without_owner(
     "{ version: 8.5.9, advisory_type: github_repository, repository_path: php-src }",
     "`repository_path` is invalid."
@@ -97,5 +89,13 @@ fn splits_repository_path(#[case] yaml: &str) {
     "{ version: 1.39.1, advisory_type: github_repository, repository_path: envoyproxy/envoy, ignore_before_published_at: 2026-08-27T01:18:49 }"
 )]
 fn rejects_invalid_ignore_before_published_at(#[case] yaml: &str) {
+    assert!(yaml_serde::from_str::<Target>(yaml).is_err());
+}
+
+// 5. `version` requires a full semantic version; `v1.29.0` and `1.29` are rejected
+#[rstest]
+#[case::v_prefixed_version("{ name: k8s.io/kubernetes, version: v1.29.0, advisory_type: github }")]
+#[case::partial_version("{ name: k8s.io/kubernetes, version: 1.29, advisory_type: github }")]
+fn rejects_invalid_version(#[case] yaml: &str) {
     assert!(yaml_serde::from_str::<Target>(yaml).is_err());
 }

@@ -45,7 +45,7 @@ impl Default for Config {
 #[derive(Clone, Deserialize, Debug)]
 pub struct Target {
     pub name: Option<String>,
-    pub version: String,
+    pub version: Version,
     pub ecosystem: Option<String>,
     pub advisory_type: AdvisoryType,
     pub repository_path: Option<String>,
@@ -83,14 +83,8 @@ impl Target {
         if self.advisory_type == AdvisoryType::Github && self.name.is_none() {
             return Err(Box::new(TargetParseError::TargetNameNotSpecified));
         }
-        if Version::parse(&self.version).is_err() {
-            return Err(Box::new(TargetParseError::VersionNotParsable));
-        }
         if self.repository_path.is_some() {
-            match self.extract_repository_path() {
-                Ok(_) => {}
-                Err(e) => return Err(e),
-            };
+            self.extract_repository_path()?;
         }
 
         Ok(())
@@ -101,7 +95,6 @@ impl Target {
 pub enum TargetParseError {
     RepositoryPathNotSpecified,
     TargetNameNotSpecified,
-    VersionNotParsable,
     RepositoryPathInvalid,
 }
 
@@ -114,7 +107,6 @@ impl Display for TargetParseError {
             TargetParseError::TargetNameNotSpecified => {
                 "Please specify `name` when the `advisory_type` is `github`."
             }
-            TargetParseError::VersionNotParsable => "`version` is not valid semver.",
             TargetParseError::RepositoryPathInvalid => "`repository_path` is invalid.",
         };
         write!(f, "{}", message)

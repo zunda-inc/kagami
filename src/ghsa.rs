@@ -323,12 +323,11 @@ pub fn is_target_package(
 
 pub fn is_target_version_for_vulnerabilities(
     advisory_id: impl Into<String>,
-    target_version: impl Into<String>,
+    target_version: &Version,
     target_packages: &Option<Vec<String>>,
     vulnerabilities: &[octocrab::models::security_advisories::Vulnerability],
 ) -> bool {
     let advisory_id: String = advisory_id.into();
-    let target_version: String = target_version.into();
 
     vulnerabilities.iter().any(|v| {
         if !is_target_package(target_packages, v) {
@@ -340,7 +339,7 @@ pub fn is_target_version_for_vulnerabilities(
             None => return false,
         };
 
-        match version_is_in_target_range(&target_version, vulnerable_version_range) {
+        match version_is_in_target_range(target_version, vulnerable_version_range) {
             Ok(is_in_range) => is_in_range,
             Err(e) => {
                 // Repository advisories are written by hand, so a range is not always valid semver.
@@ -461,19 +460,13 @@ fn map_vulnerability(vulnerability: &gh::Vulnerability) -> Vulnerability {
 }
 
 pub fn version_is_in_target_range(
-    version: impl Into<String>,
+    version: &Version,
     target_range: impl Into<String>,
 ) -> Result<bool, Box<dyn Error>> {
-    let version: String = version.into();
-    let parsed_version = match Version::parse(&version) {
-        Ok(v) => v,
-        Err(e) => return Err(Box::new(e)),
-    };
-
     // `VersionReq` lets a pre-release like `1.32.0-rc.2` match only a range that names a
     // pre-release of 1.32.0, so it would never be in `< 1.32.10` or `*`. A pre-release is
     // therefore also checked as the release it leads to.
-    let mut release_version = parsed_version.clone();
+    let mut release_version = version.clone();
     release_version.pre = Prerelease::EMPTY;
 
     let target_range = target_range.into();
@@ -483,12 +476,9 @@ pub fn version_is_in_target_range(
     let target_ranges = normalized_target_range.split("||").map(|s| s.trim());
 
     for range in target_ranges {
-        let req = match VersionReq::parse(range) {
-            Ok(v) => v,
-            Err(e) => return Err(Box::new(e)),
-        };
+        let req = VersionReq::parse(range)?;
 
-        if req.matches(&parsed_version) || req.matches(&release_version) {
+        if req.matches(version) || req.matches(&release_version) {
             trace!("Version `{}` matches the range `{}`.", version, range);
             return Ok(true);
         }
