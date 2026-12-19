@@ -57,6 +57,9 @@ fn rejects_invalid_targets(#[case] yaml: &str, #[case] expected: &str) {
 #[case::ignore_before_published_at(
     "{ name: envoy, version: 1.39.1, advisory_type: github_repository, repository_path: envoyproxy/envoy, ignore_before_published_at: 2026-08-27T01:18:49Z }"
 )]
+#[case::release_branch(
+    "{ version: 8.3.35, advisory_type: github_repository, repository_path: php/php-src, release_branch: minor }"
+)]
 fn accepts_valid_targets(#[case] yaml: &str) {
     let target: Target = yaml_serde::from_str(yaml).unwrap();
 
@@ -97,5 +100,15 @@ fn rejects_invalid_ignore_before_published_at(#[case] yaml: &str) {
 #[case::v_prefixed_version("{ name: k8s.io/kubernetes, version: v1.29.0, advisory_type: github }")]
 #[case::partial_version("{ name: k8s.io/kubernetes, version: 1.29, advisory_type: github }")]
 fn rejects_invalid_version(#[case] yaml: &str) {
+    assert!(yaml_serde::from_str::<Target>(yaml).is_err());
+}
+
+// 6. `release_branch` takes how the branches are cut (`major`, `minor` or `patch`), not the branch
+// itself
+#[rstest]
+#[case::branch_itself(
+    "{ version: 8.3.35, advisory_type: github_repository, repository_path: php/php-src, release_branch: 8.3 }"
+)]
+fn rejects_invalid_release_branch(#[case] yaml: &str) {
     assert!(yaml_serde::from_str::<Target>(yaml).is_err());
 }

@@ -94,6 +94,7 @@ mix with the output.
 | `packages`                   | No                      | Only the advisory entries of these packages count, like `Microsoft.NETCore.App.Runtime.linux-x64` (see below).                    |
 | `ignore`                     | No                      | GHSA or CVE IDs of the advisories to leave out for this target, like `GHSA-4789-qfc9-5f9q`.                                       |
 | `ignore_before_published_at` | No                      | Leaves out the advisories published before this time, like `2026-08-27T01:18:49Z` (see below).                                    |
+| `release_branch`             | No                      | Only the ranges inside the release branch of `version` count: `major`, `minor` or `patch` (see below).                            |
 
 ### `github` or `github_repository`
 
@@ -154,6 +155,31 @@ targets:
 > `ignore_before_published_at` takes a time with its time zone. A date alone is rejected. Update
 > it when you upgrade, and never set it later than the release you run, or advisories that affect
 > you are left out as well.
+
+Some projects, such as PHP, write the fix of each release branch as an entry of its own without a
+lower bound, like `< 8.3.36` and `< 8.4.27`, so a patched 8.3.36 is still inside `< 8.4.27`. With
+`release_branch`, a range decides whether an advisory affects the target only when every version
+written in it is in the release branch of `version`. Set it to the part of the version that names
+a branch: the branch of `8.3.36` is `8.3` with `minor`, `8` with `major`, and `8.3.36` itself with
+`patch`. A range of several branches, such as `< 1.8.4, < 1.9.1`, is checked one part at a time,
+as described in [How version ranges are read](#how-version-ranges-are-read). A range without
+versions, like `All`, always counts.
+
+```yaml
+targets:
+  - name: PHP
+    version: 8.3.36
+    advisory_type: github_repository
+    repository_path: php/php-src
+    release_branch: minor
+```
+
+> [!IMPORTANT]
+> A part that reaches into another branch is left out too. With `minor`, `>= 3.0.0, <= 3.6.22`
+> does not count for 3.6.22, and neither does the part of `< 3.20.6, < 3.27.3` for 3.27, which
+> also covers the skipped 3.21 to 3.26. An advisory that lists no range of your branch is not
+> reported at all, so do not set `release_branch` for a branch that no longer gets fixes, like
+> PHP 8.1.
 
 ### Other settings
 
