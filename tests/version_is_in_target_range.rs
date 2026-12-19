@@ -1,6 +1,7 @@
 // `version_is_in_target_range` answers whether the target version is inside one vulnerable
 // version range. The range is normalized first, so these cases use raw ranges from real
 // advisories and check the answer, not the normalized text.
+use kagami::ReleaseBranch;
 use kagami::ghsa::version_is_in_target_range;
 use rstest::rstest;
 use semver::Version;
@@ -18,7 +19,7 @@ use semver::Version;
 #[case::libgit2_after_hyphen_without_spaces("1.9.7", "1.9.0-1.9.6", false)]
 fn checks_bounds(#[case] version: &str, #[case] range: &str, #[case] expected: bool) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
         expected
     );
 }
@@ -45,7 +46,7 @@ fn checks_bounds(#[case] version: &str, #[case] range: &str, #[case] expected: b
 #[case::dotnet_runtime_patched("10.0.14", ">= 9.0.0, <= 9.0.13 >= 10.0.0, <= 10.0.3", false)]
 fn matches_any_alternative(#[case] version: &str, #[case] range: &str, #[case] expected: bool) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
         expected
     );
 }
@@ -70,7 +71,7 @@ fn reads_upper_bounds_as_branches(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
         expected
     );
 }
@@ -89,7 +90,7 @@ fn matches_exact_and_every_version(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
         expected
     );
 }
@@ -102,7 +103,7 @@ fn matches_exact_and_every_version(
     "(confirmed on main @ e0f8d9b2047af417d8faf354b675941f3dac9891)"
 )]
 fn fails_on_unreadable_input(#[case] version: &str, #[case] range: &str) {
-    assert!(version_is_in_target_range(&Version::parse(version).unwrap(), range).is_err());
+    assert!(version_is_in_target_range(&Version::parse(version).unwrap(), None, range).is_err());
 }
 
 // 6. A pre-release target is judged as the release it leads to. `VersionReq` alone never puts
@@ -121,7 +122,7 @@ fn judges_prerelease_as_its_release(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
         expected
     );
 }
@@ -134,7 +135,7 @@ fn judges_prerelease_as_its_release(
 #[case::express_named_prerelease("5.0.0-beta.1", ">=5.0.0-alpha.1, <5.0.0-beta.3", true)]
 fn compares_named_prereleases(#[case] version: &str, #[case] range: &str, #[case] expected: bool) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
         expected
     );
 }
@@ -153,7 +154,42 @@ fn reads_bare_versions_as_missing_ends(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), None, range).unwrap(),
+        expected
+    );
+}
+
+// 9. With `release_branch`, only the ranges inside the release branch of the target count, so a
+// patched 8.3 is no longer inside `< 8.4.27`. Being inside one of the alternatives is still enough,
+// and `All` names no version, so it counts in every branch
+#[rstest]
+#[case::php_src_own_branch("8.3.35", ReleaseBranch::Minor, "< 8.3.36", true)]
+#[case::php_src_newer_branch("8.3.36", ReleaseBranch::Minor, "< 8.4.27", false)]
+#[case::envoy_gateway_newer_branch("1.9.0", ReleaseBranch::Minor, "< 1.8.4, < 1.9.1", true)]
+#[case::php_src_hyphen_range_of_own_branch(
+    "7.4.33",
+    ReleaseBranch::Minor,
+    "7.3.27 - 7.3.33, 7.4.15 - 7.4.33, 8.0.2 - 8.0.30, 8.1.0 - 8.1.28",
+    true
+)]
+#[case::traefik_own_major("1.7.34", ReleaseBranch::Major, "<= v1.7.34", true)]
+#[case::traefik_newer_major("1.7.34", ReleaseBranch::Major, "<= v2.11.51", false)]
+#[case::opensearch_newer_major("2.3.0", ReleaseBranch::Major, "<1.3.7; <2.4.0", true)]
+#[case::envoy_listed_version("1.36.4", ReleaseBranch::Patch, "1.37.0,1.36.4,1.35.8,1.34.12", true)]
+#[case::redis_all("8.2.1", ReleaseBranch::Minor, "All", true)]
+fn counts_only_the_release_branch(
+    #[case] version: &str,
+    #[case] release_branch: ReleaseBranch,
+    #[case] range: &str,
+    #[case] expected: bool,
+) {
+    assert_eq!(
+        version_is_in_target_range(
+            &Version::parse(version).unwrap(),
+            Some(&release_branch),
+            range
+        )
+        .unwrap(),
         expected
     );
 }

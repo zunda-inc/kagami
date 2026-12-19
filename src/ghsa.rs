@@ -477,7 +477,7 @@ pub fn version_is_in_target_range(
     trace!("Normalizing version range: {:?}", normalized_target_range);
     let target_ranges = normalized_target_range.split("||").map(|s| s.trim());
 
-    for range in target_ranges {
+    'ranges: for range in target_ranges {
         let req = VersionReq::parse(range)?;
 
         // Check against the release branch
@@ -486,12 +486,12 @@ pub fn version_is_in_target_range(
                 match release_branch {
                     ReleaseBranch::Major => {
                         if comp.major != version.major {
-                            return Ok(false);
+                            continue 'ranges;
                         }
                     }
                     ReleaseBranch::Minor => {
                         if comp.major != version.major || comp.minor != Some(version.minor) {
-                            return Ok(false);
+                            continue 'ranges;
                         }
                     }
                     ReleaseBranch::Patch => {
@@ -499,7 +499,7 @@ pub fn version_is_in_target_range(
                             || comp.minor != Some(version.minor)
                             || comp.patch != Some(version.patch)
                         {
-                            return Ok(false);
+                            continue 'ranges;
                         }
                     }
                 }

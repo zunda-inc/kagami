@@ -1,5 +1,6 @@
 // `is_target_version_for_vulnerabilities` decides whether an advisory affects the target. An
 // advisory has one vulnerability entry per affected package or release branch.
+use kagami::ReleaseBranch;
 use kagami::ghsa::is_target_version_for_vulnerabilities;
 use octocrab::models::security_advisories::Vulnerability;
 use rstest::rstest;
@@ -33,7 +34,8 @@ fn matches_any_entry(
         is_target_version_for_vulnerabilities(
             "GHSA-0000-0000-0000",
             &Version::parse(version).unwrap(),
-            &None,
+            None,
+            None,
             &vulnerabilities
         ),
         expected
@@ -60,7 +62,8 @@ fn skips_entries_without_usable_range(
         is_target_version_for_vulnerabilities(
             "GHSA-0000-0000-0000",
             &Version::parse(version).unwrap(),
-            &None,
+            None,
+            None,
             &vulnerabilities
         ),
         expected
@@ -165,7 +168,53 @@ fn counts_only_listed_packages(
         is_target_version_for_vulnerabilities(
             "GHSA-0000-0000-0000",
             &Version::parse(version).unwrap(),
-            &packages,
+            packages.as_ref(),
+            None,
+            &vulnerabilities
+        ),
+        expected
+    );
+}
+
+// 4. With `release_branch`, only the entries inside the release branch of the target count.
+// php-src writes the fix of each branch without a lower bound (GHSA-6wmf-4rv5-p3rp), so without
+// it a patched 8.3 is still inside `< 8.4.27` and `< 8.5.12`.
+#[rstest]
+#[case::php_src_without_release_branch(
+    "8.3.36",
+    None,
+    vec![Some("< 8.2.35"), Some("< 8.3.36"), Some("< 8.4.27"), Some("< 8.5.12")],
+    true
+)]
+#[case::php_src_own_branch(
+    "8.3.35",
+    Some(ReleaseBranch::Minor),
+    vec![Some("< 8.2.35"), Some("< 8.3.36"), Some("< 8.4.27"), Some("< 8.5.12")],
+    true
+)]
+#[case::php_src_patched_older_branch(
+    "8.3.36",
+    Some(ReleaseBranch::Minor),
+    vec![Some("< 8.2.35"), Some("< 8.3.36"), Some("< 8.4.27"), Some("< 8.5.12")],
+    false
+)]
+fn counts_only_entries_of_the_release_branch(
+    #[case] version: &str,
+    #[case] release_branch: Option<ReleaseBranch>,
+    #[case] ranges: Vec<Option<&str>>,
+    #[case] expected: bool,
+) {
+    let vulnerabilities: Vec<Vulnerability> = ranges
+        .iter()
+        .map(|range| serde_json::from_value(json!({ "vulnerable_version_range": range })).unwrap())
+        .collect();
+
+    assert_eq!(
+        is_target_version_for_vulnerabilities(
+            "GHSA-0000-0000-0000",
+            &Version::parse(version).unwrap(),
+            None,
+            release_branch.as_ref(),
             &vulnerabilities
         ),
         expected
