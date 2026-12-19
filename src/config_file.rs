@@ -43,6 +43,13 @@ impl Default for Config {
 }
 
 #[derive(Clone, Deserialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseBranch {
+    Major,
+    Minor,
+}
+
+#[derive(Clone, Deserialize, Debug)]
 pub struct Target {
     pub name: Option<String>,
     pub version: Version,
@@ -52,6 +59,7 @@ pub struct Target {
     pub packages: Option<Vec<String>>,
     pub ignore: Option<Vec<String>>,
     pub ignore_before_published_at: Option<Timestamp>,
+    pub release_branch: Option<ReleaseBranch>,
 }
 
 impl Target {
