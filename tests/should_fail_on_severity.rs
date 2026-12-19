@@ -5,6 +5,7 @@ use kagami::AdvisoryType;
 use kagami::advisory::{Advisory, CvssScore, CvssSeverities, Severity, TargetWithAdvisory};
 use kagami::fail_on_severity::should_fail_on_severity;
 use rstest::rstest;
+use semver::Version;
 
 #[rstest]
 #[case::not_set(vec![Severity::Critical], None, false)]
@@ -26,7 +27,7 @@ fn fails_on_severity_or_higher(
         .iter()
         .map(|severity| TargetWithAdvisory {
             name: Some("lodash".to_string()),
-            version: "4.17.20".to_string(),
+            version: Version::new(4, 17, 20),
             ecosystem: None,
             advisory_type: AdvisoryType::Github,
             repository_path: None,

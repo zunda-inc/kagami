@@ -3,6 +3,7 @@
 use kagami::ghsa::is_target_version_for_vulnerabilities;
 use octocrab::models::security_advisories::Vulnerability;
 use rstest::rstest;
+use semver::Version;
 use serde_json::json;
 
 // 1. One matching entry is enough. php-src writes the fix of each branch as its own entry
@@ -31,7 +32,7 @@ fn matches_any_entry(
     assert_eq!(
         is_target_version_for_vulnerabilities(
             "GHSA-0000-0000-0000",
-            version,
+            &Version::parse(version).unwrap(),
             &None,
             &vulnerabilities
         ),
@@ -58,7 +59,7 @@ fn skips_entries_without_usable_range(
     assert_eq!(
         is_target_version_for_vulnerabilities(
             "GHSA-0000-0000-0000",
-            version,
+            &Version::parse(version).unwrap(),
             &None,
             &vulnerabilities
         ),
@@ -163,7 +164,7 @@ fn counts_only_listed_packages(
     assert_eq!(
         is_target_version_for_vulnerabilities(
             "GHSA-0000-0000-0000",
-            version,
+            &Version::parse(version).unwrap(),
             &packages,
             &vulnerabilities
         ),

@@ -3,6 +3,7 @@
 // advisories and check the answer, not the normalized text.
 use kagami::ghsa::version_is_in_target_range;
 use rstest::rstest;
+use semver::Version;
 
 // 1. Upper and lower bounds
 #[rstest]
@@ -17,7 +18,7 @@ use rstest::rstest;
 #[case::libgit2_after_hyphen_without_spaces("1.9.7", "1.9.0-1.9.6", false)]
 fn checks_bounds(#[case] version: &str, #[case] range: &str, #[case] expected: bool) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }
@@ -44,7 +45,7 @@ fn checks_bounds(#[case] version: &str, #[case] range: &str, #[case] expected: b
 #[case::dotnet_runtime_patched("10.0.14", ">= 9.0.0, <= 9.0.13 >= 10.0.0, <= 10.0.3", false)]
 fn matches_any_alternative(#[case] version: &str, #[case] range: &str, #[case] expected: bool) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }
@@ -69,7 +70,7 @@ fn reads_upper_bounds_as_branches(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }
@@ -88,7 +89,7 @@ fn matches_exact_and_every_version(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }
@@ -100,9 +101,8 @@ fn matches_exact_and_every_version(
     "2.10.0",
     "(confirmed on main @ e0f8d9b2047af417d8faf354b675941f3dac9891)"
 )]
-#[case::v_prefixed_target_version("v1.0.0", "< 2.0.0")]
 fn fails_on_unreadable_input(#[case] version: &str, #[case] range: &str) {
-    assert!(version_is_in_target_range(version, range).is_err());
+    assert!(version_is_in_target_range(&Version::parse(version).unwrap(), range).is_err());
 }
 
 // 6. A pre-release target is judged as the release it leads to. `VersionReq` alone never puts
@@ -121,7 +121,7 @@ fn judges_prerelease_as_its_release(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }
@@ -134,7 +134,7 @@ fn judges_prerelease_as_its_release(
 #[case::express_named_prerelease("5.0.0-beta.1", ">=5.0.0-alpha.1, <5.0.0-beta.3", true)]
 fn compares_named_prereleases(#[case] version: &str, #[case] range: &str, #[case] expected: bool) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }
@@ -153,7 +153,7 @@ fn reads_bare_versions_as_missing_ends(
     #[case] expected: bool,
 ) {
     assert_eq!(
-        version_is_in_target_range(version, range).unwrap(),
+        version_is_in_target_range(&Version::parse(version).unwrap(), range).unwrap(),
         expected
     );
 }

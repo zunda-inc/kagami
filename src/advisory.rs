@@ -1,12 +1,13 @@
 use crate::AdvisoryType;
 use clap::ValueEnum;
 use jiff::Timestamp;
+use semver::Version;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TargetWithAdvisory {
     pub name: Option<String>,
-    pub version: String,
+    pub version: Version,
     pub ecosystem: Option<String>,
     pub advisory_type: AdvisoryType,
     pub repository_path: Option<String>,
