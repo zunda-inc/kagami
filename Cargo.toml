@@ -26,7 +26,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 simplelog = "0.12.2"
 log = "0.4.35"
 semver = { version = "1.0.28", features = ["serde"] }
-octocrab = "0.55.5"
+octocrab = "0.55.6"
 jiff = { version = "1.1.1", features = ["serde"] }
 itertools = "0.16.0"
 serde_json = "1.0.157"
